@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Huddle
+Comment=Video calls over WebRTC
+Exec=__EXEC__
+Icon=__APP_ID__
+Categories=Network;AudioVideo;
+Terminal=false
+StartupWMClass=__APP_ID__
