@@ -6,6 +6,7 @@
   "dependencies": {
     "@nativescript/canvas": "^3.0.28",
     "@nativescript/core": "https://pkg.pr.new/@nativescript/core@47465cf",
+    "@nativescript/font-manager": "^1.0.25",
     "@triniwiz/nativescript-masonkit": "^1.0.0-rc.7",
     "@triniwiz/nativescript-webrtc": "file:../nativescript-plugins/dist/packages/nativescript-webrtc",
     "@valor/nativescript-websockets": "^2.0.2",

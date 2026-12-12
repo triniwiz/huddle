@@ -1,25 +1,36 @@
 import './websocket';
 
-export type SignalMessage =
-  | { type: 'joined'; room: string; peers: string[] }
-  | { type: 'peer-joined'; name: string }
-  | { type: 'peer-left'; name?: string }
-  | { type: 'full' }
-  | { type: 'error'; message: string }
-  | { type: 'offer' | 'answer'; sdp: string; name?: string }
+export interface PeerInfo {
+  id: string;
+  name: string;
+}
+
+/** Relayed between two peers: `to` on the way out, `from` on the way in. */
+export type PeerSignal =
+  | { type: 'offer' | 'answer'; sdp: string; name: string }
   | { type: 'candidate'; candidate: string; sdpMid: string | null; sdpMLineIndex: number }
   | { type: 'bye' };
 
+export type ServerMessage =
+  | { type: 'joined'; room: string; id: string; peers: PeerInfo[] }
+  | { type: 'peer-joined'; id: string; name: string }
+  | { type: 'peer-left'; id: string }
+  | { type: 'full'; max: number }
+  | { type: 'error'; message: string };
+
+export type IncomingMessage = ServerMessage | (PeerSignal & { from: string });
+
 export interface Signaling {
-  send(message: SignalMessage): void;
-  onMessage(callback: (message: SignalMessage) => void): void;
+  join(room: string, name: string): void;
+  send(to: string | null, signal: PeerSignal): void;
+  onMessage(callback: (message: IncomingMessage) => void): void;
   onClose(callback: (reason: string) => void): void;
   close(): void;
 }
 
 export class WebSocketSignaling implements Signaling {
   private socket: WebSocket;
-  private messageCallback?: (message: SignalMessage) => void;
+  private messageCallback?: (message: IncomingMessage) => void;
   private closeCallback?: (reason: string) => void;
   private closedByUs = false;
 
@@ -61,15 +72,19 @@ export class WebSocketSignaling implements Signaling {
     });
   }
 
-  send(message: SignalMessage | { type: 'join'; room: string; name: string } | { type: 'leave' }) {
+  private write(message: object) {
     if (this.socket.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(message));
   }
 
   join(room: string, name: string) {
-    this.send({ type: 'join', room, name });
+    this.write({ type: 'join', room, name });
   }
 
-  onMessage(callback: (message: SignalMessage) => void) {
+  send(to: string | null, signal: PeerSignal) {
+    this.write(to ? { ...signal, to } : signal);
+  }
+
+  onMessage(callback: (message: IncomingMessage) => void) {
     this.messageCallback = callback;
   }
 
@@ -79,40 +94,77 @@ export class WebSocketSignaling implements Signaling {
 
   close() {
     this.closedByUs = true;
-    this.send({ type: 'leave' });
+    this.write({ type: 'leave' });
     this.socket.close();
   }
 }
 
+/** The signaling server's protocol in memory, so "Call yourself" runs the same code as a real room. */
+export class LoopbackHub {
+  private members: LoopbackEnd[] = [];
+  private ids = 0;
+
+  constructor(readonly maxPeers = 4) {}
+
+  connect(): Signaling {
+    return new LoopbackEnd(this, `local-${++this.ids}`);
+  }
+
+  get size() {
+    return this.members.length;
+  }
+
+  /** @internal */
+  enter(end: LoopbackEnd, name: string) {
+    if (this.members.length >= this.maxPeers) return end.deliver({ type: 'full', max: this.maxPeers });
+    const others = [...this.members];
+    this.members.push(end);
+    end.name = name;
+    end.deliver({ type: 'joined', room: 'loopback', id: end.id, peers: others.map((m) => ({ id: m.id, name: m.name })) });
+    for (const other of others) other.deliver({ type: 'peer-joined', id: end.id, name });
+  }
+
+  /** @internal */
+  exit(end: LoopbackEnd) {
+    if (!this.members.includes(end)) return;
+    this.members = this.members.filter((m) => m !== end);
+    for (const other of this.members) other.deliver({ type: 'peer-left', id: end.id });
+  }
+
+  /** @internal */
+  relay(from: LoopbackEnd, to: string | null, signal: PeerSignal) {
+    for (const member of this.members) {
+      if (member !== from && (!to || member.id === to)) member.deliver({ ...signal, from: from.id });
+    }
+  }
+}
+
 class LoopbackEnd implements Signaling {
-  peer: LoopbackEnd | null = null;
-  private callback?: (message: SignalMessage) => void;
+  name = '';
+  private callback?: (message: IncomingMessage) => void;
 
-  deliver(message: SignalMessage) {
-    setTimeout(() => this.callback?.(JSON.parse(JSON.stringify(message))), 0);
+  constructor(private hub: LoopbackHub, readonly id: string) {}
+
+  deliver(message: IncomingMessage) {
+    const copy = JSON.parse(JSON.stringify(message));
+    setTimeout(() => this.callback?.(copy), 0);
   }
 
-  send(message: SignalMessage) {
-    this.peer?.deliver(message);
+  join(_room: string, name: string) {
+    this.hub.enter(this, name);
   }
 
-  onMessage(callback: (message: SignalMessage) => void) {
+  send(to: string | null, signal: PeerSignal) {
+    this.hub.relay(this, to, signal);
+  }
+
+  onMessage(callback: (message: IncomingMessage) => void) {
     this.callback = callback;
   }
 
   onClose() {}
 
   close() {
-    this.peer?.deliver({ type: 'peer-left' });
-    this.peer = null;
+    this.hub.exit(this);
   }
-}
-
-/** Two ends wired to each other in memory, for a call with yourself. */
-export function loopbackPair(): [Signaling, Signaling] {
-  const a = new LoopbackEnd();
-  const b = new LoopbackEnd();
-  a.peer = b;
-  b.peer = a;
-  return [a, b];
 }

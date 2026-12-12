@@ -5,10 +5,15 @@ A WebRTC video calling demo for NativeScript, built on
 and running on Linux, Windows, iOS and Android. The UI uses NativeScript-Vue,
 [MasonKit](https://github.com/triniwiz/nativescript-mason) and Tailwind CSS v4.
 
-<img src="docs/ios-lobby.png" width="300" alt="The Huddle lobby on iOS: name, room and signaling server fields, with Join room and Call yourself buttons">
+<p>
+  <img src="docs/ios-lobby.png" width="220" alt="The Huddle lobby on iOS: name, room and signaling server fields, with Join room and Call yourself buttons">
+  <img src="docs/ios-group.png" width="220" alt="A four-person call on iOS: three echo peers and your own tile in a grid, with the control bar below">
+  <img src="docs/ios-chat.png" width="220" alt="The chat panel on iOS, with each echo peer replying to a message">
+</p>
+<img src="docs/windows-lobby.png" width="680" alt="The Huddle lobby on Windows">
 
-- Calls between two people in a named room, through a small WebSocket signaling server.
-- “Call yourself” connects two peers inside the app, with no server needed.
+- Group calls of up to four people in a named room. Everyone connects directly to everyone else, through a small WebSocket signaling server.
+- “Call yourself” runs the same call inside the app, with no server. Echo peers can join it (up to three): each tile shows the video that peer received from you, and the peer replies to chat and reactions.
 - Camera and microphone selection, mute, and stopping video.
 - Chat and emoji reactions over an `RTCDataChannel`.
 - Linux and Windows only:
@@ -43,12 +48,16 @@ The other prerequisites (GTK 4 on Linux; .NET 10 and Developer Mode on Windows) 
 
 | Path | |
 | --- | --- |
-| `server/index.mjs` | Signaling: rooms of two, relays offers, answers and ICE candidates. |
-| `src/lib/signaling.ts` | The WebSocket client, plus an in-memory pair for “Call yourself”. |
-| `src/lib/call.ts` | One peer connection: negotiation, ICE candidate queueing, the chat channel, leaving and rejoining. |
+| `server/index.mjs` | Signaling: assigns each peer an id, tells everyone who joins and leaves, and relays offers, answers and ICE candidates to the peer they are for. Rooms hold up to `MAX_PEERS` (default 4). |
+| `src/lib/signaling.ts` | The WebSocket client, plus `LoopbackHub`, an in-memory server with the same protocol for “Call yourself”. |
+| `src/lib/room.ts` | One peer connection per participant: negotiation, ICE candidate queueing, the data channel for chat, reactions and media state. |
+| `src/lib/layout.ts` | Where each video tile goes on the stage. |
 | `src/lib/media.ts` | Camera, microphone and screen tracks. |
 | `src/lib/filters.ts` | The filter pipeline and its shaders. |
-| `src/components/CallRoom.vue` | The call screen. |
+| `src/components/CallRoom.vue` | The call screen, with `VideoTile.vue` for each person. |
+
+When someone joins a room, the server sends them the people already in it, and they send each of
+those people an offer. Everyone else just answers, so no two peers ever offer to each other at once.
 
 The filter pipeline on desktop:
 
@@ -66,4 +75,5 @@ To add a filter, add an entry to `FILTERS` with a GLSL body that returns a `vec3
 
 - **iOS and Android:** the camera is sent unfiltered, and screen sharing isn't available. The iOS simulator has no camera, so test calls on a device.
 - **Xbox:** there is no camera, so only audio, chat and screen-free calls work.
-- **Network:** there is no TURN server, so peers need to reach each other directly or through STUN. That works on the same network and on most home networks. To add TURN, pass a `TNSRTCConfiguration` with your TURN servers in `Call.createPeer`.
+- **Group size:** every person sends their video to every other person, so each extra person adds an upload. Four is the default limit; set `MAX_PEERS` on the server to change it.
+- **Network:** there is no TURN server, so peers need to reach each other directly or through STUN. That works on the same network and on most home networks. To add TURN, pass a `TNSRTCConfiguration` with your TURN servers in `Room.createPeer` in `src/lib/room.ts`.
