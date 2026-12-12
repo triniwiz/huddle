@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef } from 'nativescript-vue';
 import type { Canvas } from '@nativescript/canvas';
-import type { TNSRTCMediaStream } from '@triniwiz/nativescript-webrtc';
+import type { MediaStream } from '@triniwiz/nativescript-webrtc';
 import { Room } from '../lib/room';
 import type { Participant, PeerMessage, RoomState } from '../lib/room';
 import { FILTERS } from '../lib/filters';
@@ -46,8 +46,8 @@ const canvasRef = ref<any>(null);
 const state = ref<RoomState | 'starting'>('starting');
 const people = shallowRef<Participant[]>([]);
 /** In "Call yourself", what each echo peer received from you, keyed by its id. */
-const echoStreams = shallowRef<Record<string, TNSRTCMediaStream | null>>({});
-const localStream = shallowRef<TNSRTCMediaStream | null>(null);
+const echoStreams = shallowRef<Record<string, MediaStream | null>>({});
+const localStream = shallowRef<MediaStream | null>(null);
 const micOn = ref(true);
 const cameraOn = ref(true);
 const sharing = ref(false);

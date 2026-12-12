@@ -1,5 +1,5 @@
-import { TNSRTCIceCandidate, TNSRTCPeerConnection, TNSRTCSdpType, TNSRTCSessionDescription } from '@triniwiz/nativescript-webrtc';
-import type { TNSRTCDataChannel, TNSRTCMediaStream, TNSRTCMediaStreamTrack } from '@triniwiz/nativescript-webrtc';
+import { MediaStream, RTCPeerConnection } from '@triniwiz/nativescript-webrtc';
+import type { MediaStreamTrack, RTCDataChannel, RTCIceCandidateInit } from '@triniwiz/nativescript-webrtc';
 import type { IncomingMessage, Signaling } from './signaling';
 import type { GameMessage } from '../game/session';
 
@@ -18,7 +18,7 @@ export interface Participant {
   id: string;
   name: string;
   state: PeerState;
-  stream: TNSRTCMediaStream | null;
+  stream: MediaStream | null;
   filter: string;
   mic: boolean;
   camera: boolean;
@@ -27,8 +27,8 @@ export interface Participant {
 
 export interface RoomOptions {
   name: string;
-  audio?: TNSRTCMediaStreamTrack | null;
-  video?: TNSRTCMediaStreamTrack | null;
+  audio?: MediaStreamTrack | null;
+  video?: MediaStreamTrack | null;
   filter?: string;
   mic?: boolean;
   camera?: boolean;
@@ -38,14 +38,14 @@ export interface RoomOptions {
 
 class PeerLink implements Participant {
   state: PeerState = 'connecting';
-  stream: TNSRTCMediaStream | null = null;
+  stream: MediaStream | null = null;
   filter = 'none';
   mic = true;
   camera = true;
   echo = false;
-  pc: TNSRTCPeerConnection | null = null;
-  channel: TNSRTCDataChannel | null = null;
-  pending: TNSRTCIceCandidate[] = [];
+  pc: RTCPeerConnection | null = null;
+  channel: RTCDataChannel | null = null;
+  pending: RTCIceCandidateInit[] = [];
   remoteSet = false;
 
   constructor(readonly id: string, public name: string) {}
@@ -111,11 +111,11 @@ export class Room {
     this.broadcast({ type: 'media', mic, camera });
   }
 
-  replaceTrack(kind: 'audio' | 'video', track: TNSRTCMediaStreamTrack | null) {
+  replaceTrack(kind: 'audio' | 'video', track: MediaStreamTrack | null) {
     this.options[kind] = track;
     if (!track) return;
     for (const link of this.links.values()) {
-      link.pc?.getSenders?.().find((s) => s.track?.kind === kind)?.replaceTrack(track);
+      link.pc?.getSenders().find((s) => s.track?.kind === kind)?.replaceTrack(track);
     }
   }
 
@@ -155,11 +155,10 @@ export class Room {
         link.name = message.name || link.name;
         this.closePeer(link);
         const pc = this.createPeer(link);
-        await pc.setRemoteDescription(new TNSRTCSessionDescription(TNSRTCSdpType.OFFER, message.sdp));
+        await pc.setRemoteDescription({ type: 'offer', sdp: message.sdp });
         await this.remoteDescriptionReady(link);
-        const answer = await pc.createAnswer({});
-        await pc.setLocalDescription(answer);
-        this.signaling.send(link.id, { type: 'answer', sdp: answer.sdp, name: this.options.name });
+        await pc.setLocalDescription();
+        this.signaling.send(link.id, { type: 'answer', sdp: pc.localDescription!.sdp, name: this.options.name });
         this.updateState();
         break;
       }
@@ -167,14 +166,14 @@ export class Room {
         const link = this.links.get(message.from);
         if (!link?.pc) return;
         link.name = message.name || link.name;
-        await link.pc.setRemoteDescription(new TNSRTCSessionDescription(TNSRTCSdpType.ANSWER, message.sdp));
+        await link.pc.setRemoteDescription({ type: 'answer', sdp: message.sdp });
         await this.remoteDescriptionReady(link);
         break;
       }
       case 'candidate': {
         const link = this.links.get(message.from);
         if (!link) return;
-        const candidate = new TNSRTCIceCandidate(message.candidate, message.sdpMid, message.sdpMLineIndex);
+        const candidate: RTCIceCandidateInit = { candidate: message.candidate, sdpMid: message.sdpMid, sdpMLineIndex: message.sdpMLineIndex };
         if (link.pc && link.remoteSet) await this.addCandidate(link, candidate);
         else link.pending.push(candidate);
         break;
@@ -214,33 +213,29 @@ export class Room {
     const pc = this.createPeer(link);
     this.attachChannel(link, pc.createDataChannel('chat', { ordered: true }));
     // An echo peer has no tracks; without these its offer has no media sections to answer with ours.
-    const offer = await pc.createOffer({
-      mandatory: [
-        { key: 'OfferToReceiveAudio', value: 'true' },
-        { key: 'OfferToReceiveVideo', value: 'true' },
-      ],
-    });
-    await pc.setLocalDescription(offer);
-    this.signaling.send(link.id, { type: 'offer', sdp: offer.sdp, name: this.options.name });
+    if (!this.options.audio) pc.addTransceiver('audio', { direction: 'recvonly' });
+    if (!this.options.video) pc.addTransceiver('video', { direction: 'recvonly' });
+    await pc.setLocalDescription();
+    this.signaling.send(link.id, { type: 'offer', sdp: pc.localDescription!.sdp, name: this.options.name });
   }
 
   private createPeer(link: PeerLink) {
-    const pc = new TNSRTCPeerConnection();
+    const pc = new RTCPeerConnection();
     link.pc = pc;
     link.remoteSet = false;
     link.pending = [];
     link.state = 'connecting';
-    pc.onIceCandidate((c) => {
-      if (link.pc !== pc || !c) return;
-      this.signaling.send(link.id, { type: 'candidate', candidate: c.sdp, sdpMid: c.sdpMid, sdpMLineIndex: c.sdpMLineIndex });
-    });
-    pc.onTrack((event) => {
-      const stream = event.streams[0];
+    pc.onicecandidate = ({ candidate }) => {
+      if (link.pc !== pc || !candidate) return;
+      this.signaling.send(link.id, { type: 'candidate', candidate: candidate.candidate, sdpMid: candidate.sdpMid, sdpMLineIndex: candidate.sdpMLineIndex });
+    };
+    pc.ontrack = ({ streams }) => {
+      const stream = streams[0];
       if (link.pc !== pc || !stream) return;
       link.stream = stream;
       this.changed();
-    });
-    pc.onConnectionStateChange(() => {
+    };
+    pc.onconnectionstatechange = () => {
       if (link.pc !== pc) return;
       switch (pc.connectionState) {
         case 'connected':
@@ -252,30 +247,30 @@ export class Room {
         case 'failed':
           link.state = 'reconnecting';
           this.onSystemMessage?.(`Connection to ${link.name} failed, retrying`);
-          pc.restartIce?.();
+          pc.restartIce();
           break;
         default:
           return;
       }
       this.changed();
       this.updateState();
-    });
-    pc.onDataChannel((event) => {
-      if (link.pc === pc) this.attachChannel(link, event.channel);
-    });
-    const streamIds = ['local'];
-    if (this.options.audio) pc.addTrack(this.options.audio, streamIds);
-    if (this.options.video) pc.addTrack(this.options.video, streamIds);
+    };
+    pc.ondatachannel = ({ channel }) => {
+      if (link.pc === pc) this.attachChannel(link, channel);
+    };
+    const tracks = [this.options.audio, this.options.video].filter((t): t is MediaStreamTrack => !!t);
+    const stream = new MediaStream(tracks);
+    for (const track of tracks) pc.addTrack(track, stream);
     return pc;
   }
 
-  private attachChannel(link: PeerLink, channel: TNSRTCDataChannel) {
+  private attachChannel(link: PeerLink, channel: RTCDataChannel) {
     link.channel = channel;
-    channel.onOpen(() => {
+    channel.onopen = () => {
       if (link.channel !== channel) return;
       this.sendTo(link, { type: 'hello', name: this.options.name, filter: this.filter, mic: this.mic, camera: this.camera, echo: this.options.echo });
-    });
-    channel.onMessage((data) => {
+    };
+    channel.onmessage = ({ data }) => {
       if (link.channel !== channel || typeof data !== 'string') return;
       let message: PeerMessage;
       try {
@@ -284,10 +279,10 @@ export class Room {
         return;
       }
       this.receive(link, message);
-    });
-    channel.onClose(() => {
+    };
+    channel.onclose = () => {
       if (link.channel === channel) link.channel = null;
-    });
+    };
   }
 
   private receive(link: PeerLink, message: PeerMessage) {
@@ -332,7 +327,7 @@ export class Room {
     for (const candidate of queued) await this.addCandidate(link, candidate);
   }
 
-  private async addCandidate(link: PeerLink, candidate: TNSRTCIceCandidate) {
+  private async addCandidate(link: PeerLink, candidate: RTCIceCandidateInit) {
     try {
       await link.pc?.addIceCandidate(candidate);
     } catch (e) {
@@ -348,7 +343,6 @@ export class Room {
     link.pending = [];
     link.stream = null;
     pc?.close();
-    pc?.dispose?.();
   }
 
   private changed() {

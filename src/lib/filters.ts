@@ -1,6 +1,6 @@
 import type { Canvas, WebGLBuffer, WebGLFramebuffer, WebGLProgram, WebGLRenderingContext, WebGLTexture, WebGLUniformLocation } from '@nativescript/canvas';
-import { TNSRTCVideoFrameReader, TNSRTCVideoSource } from '@triniwiz/nativescript-webrtc';
-import type { TNSRTCMediaStreamTrack, TNSRTCVideoFrame, TNSRTCVideoTrack } from '@triniwiz/nativescript-webrtc';
+import { TNSRTCVideoFrameReader, TNSRTCVideoSource, toMediaStreamTrack, toTNSRTCMediaStreamTrack } from '@triniwiz/nativescript-webrtc';
+import type { MediaStreamTrack, TNSRTCVideoFrame } from '@triniwiz/nativescript-webrtc';
 
 export const FILTERS = [
   { id: 'none', label: 'Original', glsl: 'return texture2D(u_tex, uv).rgb;' },
@@ -115,7 +115,7 @@ interface Program {
  * readback feeds `output`, which is what peers receive.
  */
 export class FilterPipeline {
-  readonly output: TNSRTCVideoTrack;
+  readonly output: MediaStreamTrack;
   filter: FilterId = 'none';
   amount = 1;
   mirror = true;
@@ -124,6 +124,7 @@ export class FilterPipeline {
   private gl: WebGLRenderingContext;
   private reader = new TNSRTCVideoFrameReader();
   private source = new TNSRTCVideoSource(640, 480);
+  private inputTrack: MediaStreamTrack | null = null;
   private programs = new Map<string, Program>();
   private quad: WebGLBuffer;
   private inputTexture: WebGLTexture;
@@ -148,16 +149,18 @@ export class FilterPipeline {
     this.inputTexture = this.texture();
     this.outputTexture = this.texture();
     this.framebuffer = gl.createFramebuffer()!;
-    this.output = this.source.createTrack('filtered');
+    // The bridge functions are typed with the desktop layer's TNSRTC* classes.
+    this.output = toMediaStreamTrack(this.source.createTrack('filtered') as any);
     this.reader.onFrame((frame) => this.render(frame));
   }
 
-  get input(): TNSRTCMediaStreamTrack | null {
-    return this.reader.track;
+  get input(): MediaStreamTrack | null {
+    return this.inputTrack;
   }
 
-  set input(track: TNSRTCMediaStreamTrack | null) {
-    this.reader.track = track;
+  set input(track: MediaStreamTrack | null) {
+    this.inputTrack = track;
+    this.reader.track = track ? (toTNSRTCMediaStreamTrack(track) as any) : null;
   }
 
   dispose() {

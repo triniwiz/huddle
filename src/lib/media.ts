@@ -1,15 +1,15 @@
 import { isLinux, isWindows } from '@nativescript/core';
 import type { Canvas } from '@nativescript/canvas';
-import { TNSRTCMediaDevices, TNSRTCMediaStreamConstraints, WebRTC } from '@triniwiz/nativescript-webrtc';
-import type { TNSMediaDevicesInfo, TNSRTCMediaStream, TNSRTCMediaStreamTrack } from '@triniwiz/nativescript-webrtc';
+import { mediaDevices } from '@triniwiz/nativescript-webrtc';
+import type { MediaDeviceInfo, MediaStream, MediaStreamTrack } from '@triniwiz/nativescript-webrtc';
 import { FilterPipeline } from './filters';
 import type { FilterId } from './filters';
 
 export const isDesktop = isWindows || isLinux;
 
 export interface Devices {
-  cameras: TNSMediaDevicesInfo[];
-  microphones: TNSMediaDevicesInfo[];
+  cameras: MediaDeviceInfo[];
+  microphones: MediaDeviceInfo[];
 }
 
 export function describeError(e: any): string {
@@ -19,7 +19,7 @@ export function describeError(e: any): string {
 
 export async function listDevices(): Promise<Devices> {
   try {
-    const all = await TNSRTCMediaDevices.enumerateDevices();
+    const all = await mediaDevices.enumerateDevices();
     return {
       cameras: all.filter((d) => d.kind === 'videoinput'),
       microphones: all.filter((d) => d.kind === 'audioinput'),
@@ -35,20 +35,20 @@ export async function listDevices(): Promise<Devices> {
  */
 export class LocalMedia {
   pipeline: FilterPipeline | null = null;
-  camera: TNSRTCMediaStream | null = null;
-  microphone: TNSRTCMediaStream | null = null;
-  screen: TNSRTCMediaStream | null = null;
+  camera: MediaStream | null = null;
+  microphone: MediaStream | null = null;
+  screen: MediaStream | null = null;
   cameraId: string | undefined;
   microphoneId: string | undefined;
   errors: string[] = [];
   onScreenShareEnded?: () => void;
 
-  get videoTrack(): TNSRTCMediaStreamTrack | null {
-    return this.pipeline?.output ?? this.camera?.videoTracks[0] ?? null;
+  get videoTrack(): MediaStreamTrack | null {
+    return this.pipeline?.output ?? this.camera?.getVideoTracks()[0] ?? null;
   }
 
-  get audioTrack(): TNSRTCMediaStreamTrack | null {
-    return this.microphone?.audioTracks[0] ?? null;
+  get audioTrack(): MediaStreamTrack | null {
+    return this.microphone?.getAudioTracks()[0] ?? null;
   }
 
   get sharingScreen() {
@@ -57,7 +57,6 @@ export class LocalMedia {
 
   async start(canvas: Canvas | null, cameraId?: string, microphoneId?: string) {
     this.errors = [];
-    await WebRTC.requestPermissions().catch((e) => this.errors.push(`Permissions: ${describeError(e)}`));
     if (isDesktop && canvas) {
       try {
         this.pipeline = new FilterPipeline(canvas);
@@ -65,16 +64,18 @@ export class LocalMedia {
         this.errors.push(`Filters unavailable (${describeError(e)})`);
       }
     }
-    await Promise.all([this.openCamera(cameraId), this.openMicrophone(microphoneId)]);
+    // One at a time: each asks for its own permission.
+    await this.openCamera(cameraId);
+    await this.openMicrophone(microphoneId);
   }
 
   async openCamera(deviceId?: string) {
     try {
-      const stream = await TNSRTCMediaDevices.getUserMedia(new TNSRTCMediaStreamConstraints(false, isDesktop ? { deviceId, width: 1280, height: 720, frameRate: 30 } : { facingMode: 'user' }));
+      const stream = await mediaDevices.getUserMedia({ video: isDesktop ? { deviceId, width: 1280, height: 720, frameRate: 30 } : { facingMode: 'user' } });
       this.stopStream(this.camera);
       this.camera = stream;
       this.cameraId = deviceId;
-      if (this.pipeline && !this.screen) this.pipeline.input = stream.videoTracks[0] ?? null;
+      if (this.pipeline && !this.screen) this.pipeline.input = stream.getVideoTracks()[0] ?? null;
     } catch (e) {
       this.errors.push(`Camera: ${describeError(e)}`);
     }
@@ -82,7 +83,7 @@ export class LocalMedia {
 
   async openMicrophone(deviceId?: string) {
     try {
-      const stream = await TNSRTCMediaDevices.getUserMedia(new TNSRTCMediaStreamConstraints(isDesktop && deviceId ? { deviceId } : true, false));
+      const stream = await mediaDevices.getUserMedia({ audio: isDesktop && deviceId ? { deviceId } : true });
       const enabled = this.audioTrack?.enabled ?? true;
       this.stopStream(this.microphone);
       this.microphone = stream;
@@ -95,10 +96,10 @@ export class LocalMedia {
 
   async startScreenShare() {
     if (!this.pipeline) throw new Error('Screen sharing needs the desktop pipeline');
-    const stream = await TNSRTCMediaDevices.getDisplayMedia(new TNSRTCMediaStreamConstraints(false, true));
+    const stream = await mediaDevices.getDisplayMedia({ video: true });
     this.screen = stream;
-    const track = stream.videoTracks[0];
-    track.onEnded?.(() => {
+    const track = stream.getVideoTracks()[0];
+    track.addEventListener('ended', () => {
       if (this.screen === stream) {
         this.stopScreenShare();
         this.onScreenShareEnded?.();
@@ -113,7 +114,7 @@ export class LocalMedia {
     this.stopStream(this.screen);
     this.screen = null;
     if (this.pipeline) {
-      this.pipeline.input = this.camera?.videoTracks[0] ?? null;
+      this.pipeline.input = this.camera?.getVideoTracks()[0] ?? null;
       this.pipeline.mirror = true;
     }
   }
@@ -151,7 +152,7 @@ export class LocalMedia {
     this.screen = this.camera = this.microphone = null;
   }
 
-  private stopStream(stream: TNSRTCMediaStream | null) {
-    stream?.tracks.forEach((track) => track.stop());
+  private stopStream(stream: MediaStream | null) {
+    stream?.getTracks().forEach((track) => track.stop());
   }
 }

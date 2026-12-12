@@ -2,7 +2,9 @@
 
 A WebRTC video calling demo for NativeScript, built on
 [@triniwiz/nativescript-webrtc](https://github.com/triniwiz/nativescript-plugins/tree/main/packages/nativescript-webrtc)
-and running on Linux, Windows, Xbox, iOS and Android. The UI uses NativeScript-Vue,
+and running on Linux, Windows, Xbox, iOS and Android. Calls use the plugin's browser WebRTC API
+(`RTCPeerConnection`, `mediaDevices.getUserMedia`, `RTCDataChannel`), so `src/lib/room.ts` reads like
+web code. The UI uses NativeScript-Vue,
 [MasonKit](https://github.com/triniwiz/nativescript-mason) and Tailwind CSS v4.
 
 <p>
@@ -63,6 +65,8 @@ The filter pipeline on desktop:
 2. The frame is uploaded to a WebGL texture.
 3. The selected filter's fragment shader renders it into a framebuffer at up to 1280 pixels wide.
 4. `readPixels` reads the result back and `TNSRTCVideoSource.pushRgba` sends it as the outgoing video track.
+   `toMediaStreamTrack` and `toTNSRTCMediaStreamTrack` convert between the web tracks the call uses and
+   the `TNSRTC*` tracks the frame reader and video source take.
 5. The same framebuffer is drawn, mirrored, into the preview canvas.
 
 To add a filter, add an entry to `FILTERS` with a GLSL body that returns a `vec3`. It can use:
@@ -86,4 +90,4 @@ platform shrinks over the last 30 seconds. In “Call yourself”, the echo peer
 - **iOS and Android:** the camera is sent unfiltered, and screen sharing isn't available. The iOS simulator has no camera, so test calls on a device.
 - **Xbox:** there is no camera, so only audio, chat and screen-free calls work.
 - **Group size:** every person sends their video to every other person, so each extra person adds an upload. Four is the default limit; set `MAX_PEERS` on the server to change it.
-- **Network:** there is no TURN server, so peers need to reach each other directly or through STUN. That works on the same network and on most home networks. To add TURN, pass a `TNSRTCConfiguration` with your TURN servers in `Room.createPeer` in `src/lib/room.ts`.
+- **Network:** there is no TURN server, so peers need to reach each other directly or through STUN. That works on the same network and on most home networks. To add TURN, pass `{ iceServers: [...] }` with your TURN servers to `new RTCPeerConnection()` in `Room.createPeer` in `src/lib/room.ts`.

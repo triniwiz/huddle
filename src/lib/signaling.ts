@@ -8,7 +8,7 @@ export interface PeerInfo {
 /** Relayed between two peers: `to` on the way out, `from` on the way in. */
 export type PeerSignal =
   | { type: 'offer' | 'answer'; sdp: string; name: string }
-  | { type: 'candidate'; candidate: string; sdpMid: string | null; sdpMLineIndex: number }
+  | { type: 'candidate'; candidate: string; sdpMid: string | null; sdpMLineIndex: number | null }
   | { type: 'bye' };
 
 export type ServerMessage =

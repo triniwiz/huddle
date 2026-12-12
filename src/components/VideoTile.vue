@@ -1,11 +1,11 @@
 <script lang="ts" setup>
 import { computed } from 'nativescript-vue';
-import type { TNSRTCMediaStream } from '@triniwiz/nativescript-webrtc';
+import type { MediaStream } from '@triniwiz/nativescript-webrtc';
 import { avatarColor, initials } from '../lib/layout';
 
 const props = defineProps<{
   name: string;
-  stream: TNSRTCMediaStream | null;
+  stream: MediaStream | null;
   camera: boolean;
   mic: boolean;
   status?: string;
