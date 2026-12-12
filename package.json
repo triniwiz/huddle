@@ -12,7 +12,7 @@
     "@nativescript/font-manager": "^1.0.25",
     "@pixi/3d": "^0.1.0",
     "@triniwiz/nativescript-masonkit": "^1.0.0-rc.7",
-    "@triniwiz/nativescript-webrtc": "file:../nativescript-plugins/dist/packages/nativescript-webrtc",
+    "@triniwiz/nativescript-webrtc": "^1.1.0",
     "@valor/nativescript-websockets": "^2.0.2",
     "nativescript-vue": "3.1.2",
     "pixi.js": "^8.23.0"
@@ -25,7 +25,7 @@
     "@nativescript/types": "~9.1.1",
     "@nativescript/vite": "https://pkg.pr.new/@nativescript/vite@47465cf",
     "@nativescript/webpack": "https://pkg.pr.new/@nativescript/webpack@47465cf",
-    "@nativescript/windows": "1.0.0-beta.37",
+    "@nativescript/windows": "1.0.0-beta.39",
     "@types/node": "~26.5.0",
     "@vitejs/plugin-vue": "^6.0.9",
     "@vitejs/plugin-vue-jsx": "^5.1.6",

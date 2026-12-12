@@ -24,15 +24,8 @@ and running on Linux, Windows, Xbox, iOS and Android. The UI uses NativeScript-V
 ## Running it
 
 ```bash
-git clone https://github.com/triniwiz/nativescript-plugins
 git clone https://github.com/triniwiz/huddle
-
-# The demo depends on the plugin's build in ../nativescript-plugins/dist.
-cd nativescript-plugins
-npm install
-npx nx run nativescript-webrtc:build.all
-
-cd ../huddle
+cd huddle
 npm install --force       # --force on macOS and Windows: @nativescript/linux only declares Linux
 npm run server            # signaling on ws://<this machine>:8787
 npm run linux             # or: npm run windows / npm run ios / npm run android
