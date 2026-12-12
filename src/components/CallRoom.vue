@@ -12,6 +12,9 @@ import type { Session } from '../lib/session';
 import { LoopbackHub, WebSocketSignaling } from '../lib/signaling';
 import { avatarColor, formatDuration, initials, stageLayout } from '../lib/layout';
 import VideoTile from './VideoTile.vue';
+import GameView from './GameView.vue';
+import { GameSession } from '../game/session';
+import type { GameMessage, GameTransport } from '../game/session';
 
 const props = defineProps<{ session: Session }>();
 const emit = defineEmits<{ leave: [] }>();
@@ -63,6 +66,9 @@ const cameraId = ref<string | undefined>();
 const microphoneId = ref<string | undefined>();
 const connectedAt = ref(0);
 const elapsed = ref(0);
+const game = shallowRef<GameSession | null>(null);
+/** The host whose game you left: its snapshots don't reopen it until it starts another. */
+let leftGameOf = '';
 
 const loopback = computed(() => props.session.mode === 'loopback');
 const usesPipeline = computed(() => isDesktop && !!media.pipeline);
@@ -109,6 +115,58 @@ function showReaction(owner: string, emoji: string) {
 function onPeerMessage(from: Participant, message: PeerMessage) {
   if (message.type === 'chat') addLine({ from: 'peer', name: from.name, text: message.text });
   if (message.type === 'reaction') showReaction(from.id, message.emoji);
+  if (message.type === 'game') onGameMessage(from, message.game);
+}
+
+function gameTransport(): GameTransport {
+  return {
+    selfId: room!.selfId,
+    send: (to, game) => (to ? room?.send(to, { type: 'game', game }) : room?.broadcast({ type: 'game', game })),
+  };
+}
+
+function openGame(hostId: string) {
+  const session = new GameSession(gameTransport(), hostId, props.session.name);
+  session.onEnd = (reason) => {
+    addLine({ from: 'system', text: reason });
+    game.value = null;
+  };
+  game.value = session;
+  return session;
+}
+
+function startGame() {
+  if (!room?.selfId || game.value) return;
+  const session = openGame(room.selfId);
+  for (const p of people.value) session.addPlayer(p.id, p.name, p.echo || loopback.value);
+  room.broadcast({ type: 'game', game: { kind: 'start' } });
+}
+
+function onGameMessage(from: Participant, message: GameMessage) {
+  if (message.kind === 'start') leftGameOf = '';
+  if (!game.value && from.id !== leftGameOf && (message.kind === 'start' || message.kind === 'state')) openGame(from.id);
+  const session = game.value;
+  if (!session) return;
+  if (session.isHost && message.kind === 'input' && !session.has(from.id)) session.addPlayer(from.id, from.name);
+  session.receive(from.id, message);
+}
+
+function closeGame() {
+  if (game.value && !game.value.isHost) leftGameOf = game.value.hostId;
+  game.value?.dispose();
+  game.value = null;
+}
+
+function syncGamePlayers(list: Participant[]) {
+  const session = game.value;
+  if (!session) return;
+  if (!session.isHost) {
+    if (!list.some((p) => p.id === session.hostId)) session.hostGone();
+    return;
+  }
+  const present = new Set(list.map((p) => p.id));
+  for (const id of session.players()) if (id !== room?.selfId && !present.has(id)) session.removePlayer(id);
+  for (const p of list) if (loopback.value && !session.has(p.id)) session.addPlayer(p.id, p.name, true);
 }
 
 function watch(target: Room) {
@@ -116,7 +174,10 @@ function watch(target: Room) {
     state.value = next;
     if (next === 'connected' && !connectedAt.value) connectedAt.value = Date.now();
   };
-  target.onParticipantsChange = (list) => (people.value = list.map((p) => ({ ...p })));
+  target.onParticipantsChange = (list) => {
+    people.value = list.map((p) => ({ ...p }));
+    syncGamePlayers(list);
+  };
   target.onSystemMessage = (text) => addLine({ from: 'system', text });
   target.onError = (message) => errors.value.push(message);
   target.onPeerMessage = onPeerMessage;
@@ -171,6 +232,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   clearInterval(ticker);
+  game.value?.leave();
   room?.leave();
   echoes.forEach((echo) => echo.leave());
   media.dispose();
@@ -261,7 +323,7 @@ function toggleSheet(next: 'effects' | 'devices' | 'reactions') {
 
 <template>
   <div class="relative flex h-full w-full flex-row bg-slate-950">
-    <div class="flex flex-1 flex-col">
+    <div class="flex flex-1 flex-col" :visibility="game ? 'hidden' : 'visible'">
       <header class="flex flex-row items-center gap-3 px-5 pb-3 pt-4">
         <div class="flex flex-1 flex-col">
           <span class="text-lg font-bold text-white" :class="loopback ? '' : 'font-mono'">{{ title }}</span>
@@ -354,12 +416,13 @@ function toggleSheet(next: 'effects' | 'devices' | 'reactions') {
           <button class="control" :class="sheet === 'reactions' ? 'control-on' : ''" @tap="toggleSheet('reactions')">😀 React</button>
           <button class="control" :class="panel === 'chat' ? 'control-on' : ''" @tap="togglePanel('chat')">{{ unread ? `💬 Chat · ${unread}` : '💬 Chat' }}</button>
           <button class="control" :class="panel === 'people' ? 'control-on' : ''" @tap="togglePanel('people')">👥 {{ people.length + 1 }}</button>
+          <button class="control" @tap="startGame">🎮 Play</button>
           <button class="control bg-rose-600" @tap="emit('leave')">Leave</button>
         </div>
       </footer>
     </div>
 
-    <aside v-if="panel" class="side-panel flex flex-col border-l border-slate-800 bg-slate-900">
+    <aside v-if="panel && !game" class="side-panel flex flex-col border-l border-slate-800 bg-slate-900">
       <div class="flex flex-row items-center gap-2 px-4 py-3">
         <button class="chip" :class="panel === 'chat' ? 'bg-slate-700 text-white' : 'text-slate-400'" @tap="togglePanel('chat')">Chat</button>
         <button class="chip" :class="panel === 'people' ? 'bg-slate-700 text-white' : 'text-slate-400'" @tap="togglePanel('people')">People · {{ people.length + 1 }}</button>
@@ -410,5 +473,7 @@ function toggleSheet(next: 'effects' | 'devices' | 'reactions') {
         </div>
       </Scroll>
     </aside>
+
+    <GameView v-if="game" :session="game" @close="closeGame" />
   </div>
 </template>

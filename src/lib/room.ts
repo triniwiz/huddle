@@ -1,6 +1,7 @@
 import { TNSRTCIceCandidate, TNSRTCPeerConnection, TNSRTCSdpType, TNSRTCSessionDescription } from '@triniwiz/nativescript-webrtc';
 import type { TNSRTCDataChannel, TNSRTCMediaStream, TNSRTCMediaStreamTrack } from '@triniwiz/nativescript-webrtc';
 import type { IncomingMessage, Signaling } from './signaling';
+import type { GameMessage } from '../game/session';
 
 export type RoomState = 'joining' | 'waiting' | 'connecting' | 'connected' | 'ended';
 export type PeerState = 'connecting' | 'connected' | 'reconnecting';
@@ -10,7 +11,8 @@ export type PeerMessage =
   | { type: 'media'; mic: boolean; camera: boolean }
   | { type: 'filter'; filter: string }
   | { type: 'chat'; text: string }
-  | { type: 'reaction'; emoji: string };
+  | { type: 'reaction'; emoji: string }
+  | { type: 'game'; game: GameMessage };
 
 export interface Participant {
   id: string;
@@ -91,6 +93,11 @@ export class Room {
     let sent = 0;
     for (const link of this.links.values()) if (this.sendTo(link, message)) sent++;
     return sent;
+  }
+
+  send(id: string, message: PeerMessage) {
+    const link = this.links.get(id);
+    return !!link && this.sendTo(link, message);
   }
 
   setFilter(filter: string) {

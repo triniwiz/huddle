@@ -10,7 +10,8 @@ import { randomRoomName } from '../lib/layout';
 const emit = defineEmits<{ start: [session: Omit<Session, 'id'>] }>();
 
 const settings = loadSettings();
-const name = ref(settings.name || `${Device.os} guest`);
+const platform = typeof __XBOX__ !== 'undefined' && __XBOX__ ? 'Xbox' : Device.os;
+const name = ref(settings.name || `${platform} guest`);
 const room = ref(settings.room);
 const server = ref(settings.server);
 
@@ -39,7 +40,7 @@ const features = [
         </div>
         <div class="flex flex-1 flex-col gap-1">
           <h1 class="text-3xl font-bold text-slate-900 dark:text-white">Huddle</h1>
-          <span class="font-mono text-sm text-slate-500 dark:text-slate-400">@triniwiz/nativescript-webrtc on {{ Device.os }}</span>
+          <span class="font-mono text-sm text-slate-500 dark:text-slate-400">@triniwiz/nativescript-webrtc on {{ platform }}</span>
         </div>
       </header>
 

@@ -2,7 +2,7 @@
 
 A WebRTC video calling demo for NativeScript, built on
 [@triniwiz/nativescript-webrtc](https://github.com/triniwiz/nativescript-plugins/tree/main/packages/nativescript-webrtc)
-and running on Linux, Windows, iOS and Android. The UI uses NativeScript-Vue,
+and running on Linux, Windows, Xbox, iOS and Android. The UI uses NativeScript-Vue,
 [MasonKit](https://github.com/triniwiz/nativescript-mason) and Tailwind CSS v4.
 
 <p>
@@ -16,6 +16,7 @@ and running on Linux, Windows, iOS and Android. The UI uses NativeScript-Vue,
 - “Call yourself” runs the same call inside the app, with no server. Echo peers can join it (up to three): each tile shows the video that peer received from you, and the peer replies to chat and reactions.
 - Camera and microphone selection, mute, and stopping video.
 - Chat and emoji reactions over an `RTCDataChannel`.
+- Bumper Orbs, a 3D party game for everyone in the call, rendered with [@pixi/3d](https://github.com/jnsmalm/pixi3d) and played over the same data channel.
 - Linux and Windows only:
   - Live filters written as WebGL shaders on [@nativescript/canvas](https://github.com/NativeScript/canvas). The filtered video is what the other person receives.
   - Screen sharing, which goes through the filters too.
@@ -55,6 +56,10 @@ The other prerequisites (GTK 4 on Linux; .NET 10 and Developer Mode on Windows) 
 | `src/lib/media.ts` | Camera, microphone and screen tracks. |
 | `src/lib/filters.ts` | The filter pipeline and its shaders. |
 | `src/components/CallRoom.vue` | The call screen, with `VideoTile.vue` for each person. |
+| `src/game/sim.ts` | The Bumper Orbs simulation and its bots. |
+| `src/game/session.ts` | Runs a game over the call: the host simulates, everyone else sends input and draws snapshots. |
+| `src/game/scene.ts` | The 3D arena. |
+| `src/components/GameView.vue` | The game screen: scores, clock, joystick, dash button and gamepad input. |
 
 When someone joins a room, the server sends them the people already in it, and they send each of
 those people an offer. Everyone else just answers, so no two peers ever offer to each other at once.
@@ -70,6 +75,18 @@ The filter pipeline on desktop:
 To add a filter, add an entry to `FILTERS` with a GLSL body that returns a `vec3`. It can use:
 - the uniforms `u_tex`, `u_texel`, `u_time` and `u_amount`;
 - the helpers `luma`, `rand`, `vignette` and `edge`.
+
+## Bumper Orbs
+
+<img src="docs/xbox-game.png" width="680" alt="Bumper Orbs on Xbox: four orbs on a round arena, with scores, the clock and the knockout feed">
+
+Press 🎮 Play in a call to start a 90-second round for everyone in it. Each person is an orb on a
+round platform: push the others off the edge, and dash to hit harder. A knockout scores a point for
+whoever hit that orb in the 4 seconds before it fell; falling off on your own costs one. The
+platform shrinks over the last 30 seconds. In “Call yourself”, the echo peers play as bots.
+
+- **Controls:** the on-screen joystick and Dash button on touch screens, or a gamepad's left stick, with Ⓐ or RT to dash (☰ ends the game).
+- **Networking:** whoever presses Play hosts. The host runs the simulation at 60 Hz and sends a snapshot of every orb 20 times a second. Everyone else sends their stick and dash input 20 times a second, and draws the snapshots 100 ms behind, interpolating between them. If the host leaves, the game ends.
 
 ## Limitations
 
