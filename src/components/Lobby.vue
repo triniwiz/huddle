@@ -51,24 +51,24 @@ const features = [
         </div>
 
         <div class="flex flex-row flex-wrap gap-4">
-          <label class="flex flex-1 basis-48 flex-col gap-1">
+          <div class="flex flex-1 basis-48 flex-col gap-1">
             <span class="field-label">Your name</span>
             <input :value="name" @input="name = $event.target.value" class="field" placeholder="Guest" />
-          </label>
-          <label class="flex flex-1 basis-48 flex-col gap-1">
+          </div>
+          <div class="flex flex-1 basis-48 flex-col gap-1">
             <span class="field-label">Room</span>
             <div class="flex flex-row gap-2">
               <input :value="room" @input="room = $event.target.value" class="field flex-1 font-mono" placeholder="demo" />
               <button class="rounded-xl bg-slate-100 px-3 text-sm font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200" @tap="room = randomRoomName()">New</button>
             </div>
-          </label>
+          </div>
         </div>
 
-        <label class="flex flex-col gap-1">
+        <div class="flex flex-col gap-1">
           <span class="field-label">Signaling server</span>
           <input :value="server" @input="server = $event.target.value" class="field font-mono" placeholder="ws://localhost:8787" />
           <span class="text-xs text-slate-500 dark:text-slate-400">Run <code>npm run server</code> on a machine every device can reach.</span>
-        </label>
+        </div>
 
         <div class="flex flex-row flex-wrap gap-3">
           <button class="btn bg-indigo-500 text-white active:bg-indigo-600" :class="canJoin ? '' : 'opacity-50'" :isEnabled="canJoin" @tap="start('room')">Join room</button>
