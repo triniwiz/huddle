@@ -39,20 +39,20 @@ const features = [
 
       <section class="flex flex-col gap-4">
         <div class="flex flex-row flex-wrap gap-4">
-          <label class="flex flex-1 basis-48 flex-col gap-1">
+          <div class="flex flex-1 basis-48 flex-col gap-1">
             <span class="field-label">Your name</span>
             <input :value="name" @input="name = $event.target.value" class="field" placeholder="Guest" />
-          </label>
-          <label class="flex flex-1 basis-48 flex-col gap-1">
+          </div>
+          <div class="flex flex-1 basis-48 flex-col gap-1">
             <span class="field-label">Room</span>
             <input :value="room" @input="room = $event.target.value" class="field font-mono" placeholder="demo" />
-          </label>
+          </div>
         </div>
-        <label class="flex flex-col gap-1">
+        <div class="flex flex-col gap-1">
           <span class="field-label">Signaling server</span>
           <input :value="server" @input="server = $event.target.value" class="field font-mono" placeholder="ws://localhost:8787" />
           <span class="text-sm text-slate-500 dark:text-slate-400">Run <code>npm run server</code> on a machine both devices can reach.</span>
-        </label>
+        </div>
         <div class="flex flex-row flex-wrap gap-3 pt-1">
           <button class="btn bg-indigo-500 text-white active:bg-indigo-600" :class="canJoin ? '' : 'opacity-50'" :isEnabled="canJoin" @tap="start('room')">Join room</button>
           <button class="btn bg-slate-200 text-slate-800 active:bg-slate-300 dark:bg-slate-800 dark:text-slate-100 dark:active:bg-slate-700" @tap="start('loopback')">Call yourself</button>
